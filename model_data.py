@@ -189,3 +189,24 @@ def load_combined(include_medgemma_26b=True):
 
     run_cols = [f"{m}_R{r}" for m in models_order for r in [1, 2, 3]]
     return combined, models_order, run_cols
+
+
+LOCAL_MODELS = {"MedGemma-2-E4B", "MedGemma-2-26B", "GPT-OSS-20B"}
+
+
+def model_runs(combined, model):
+    """Rankningar för en modell: matris fall x 3 körningar."""
+    return combined[[f"{model}_R{r}" for r in (1, 2, 3)]].values
+
+
+def model_order(combined, models_order):
+    """Gemensam modellordning för alla figurer.
+
+    Färst missar först; lika antal avgörs av snittrank där miss = 11.
+    """
+
+    def key(m):
+        v = model_runs(combined, m)
+        return ((v == 0).sum(), (v + 11 * (v == 0)).mean())
+
+    return sorted(models_order, key=key)

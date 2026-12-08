@@ -14,10 +14,9 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Patch, Rectangle
 import numpy as np
 
-from model_data import load_combined
+from model_data import LOCAL_MODELS, load_combined, model_order, model_runs
 
 INCLUDE_MEDGEMMA_26B = True
-LOCAL_MODELS = {"MedGemma-2-E4B", "MedGemma-2-26B", "GPT-OSS-20B"}
 
 # Utfallsklasser (ordnade). Blå ordinal skala för träffar, röd för miss.
 # Textfärg i varje fält vald för kontrast mot fältet.
@@ -49,7 +48,7 @@ n_runs = n_cases * 3
 
 
 def runs(model):
-    return combined[[f"{model}_R{r}" for r in (1, 2, 3)]].values
+    return model_runs(combined, model)
 
 
 # --- Sammanfattning per modell -------------------------------------------
@@ -66,11 +65,9 @@ for m in models_order:
         # Hittad i någon körning men inte i alla: samma fall, olika svar.
         "flip": int((found.any(axis=1) & ~found.all(axis=1)).sum()),
         "identical": int(((v[:, 0] == v[:, 1]) & (v[:, 1] == v[:, 2])).sum()),
-        "penalised": float(np.where(v == 0, 11, v).mean()),
     }
 
-# Ordning: färst missar överst; lika antal avgörs av snittrank där miss = 11.
-order = sorted(models_order, key=lambda m: (stats[m]["missed"], stats[m]["penalised"]))
+order = model_order(combined, models_order)
 y = np.arange(len(order))
 
 
