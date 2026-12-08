@@ -136,22 +136,24 @@ for m in order:
     counts[m] = [int((cls == c).sum()) for c in range(len(REPRO))]
 
 fig, ax = plt.subplots(figsize=(13, 5.6), dpi=300)
-fig.subplots_adjust(left=0.17, right=0.97, top=0.8, bottom=0.2)
+fig.subplots_adjust(left=0.17, right=0.97, top=0.8, bottom=0.23)
 y = np.arange(len(order))
 for yi, m in enumerate(order):
-    left = 0
+    left = 0.0
     for c, (_, col, txt) in enumerate(REPRO):
         n = counts[m][c]
         if n == 0:
             continue
-        ax.barh(yi, n, left=left, height=0.62, color=col, edgecolor="white", linewidth=1.5)
-        ax.text(left + n / 2, yi, str(n), ha="center", va="center", fontsize=9.5,
+        w = 100 * n / n_cases
+        ax.barh(yi, w, left=left, height=0.62, color=col, edgecolor="white", linewidth=1.5)
+        ax.text(left + w / 2, yi, f"{w:.1f}", ha="center", va="center", fontsize=9.5,
                 color=txt, fontweight="bold")
-        left += n
-ax.set_xlim(0, n_cases)
-ax.set_xticks(range(0, n_cases + 1, 5))
-ax.set_xticklabels([str(t) for t in range(0, n_cases + 1, 5)], fontsize=9)
-ax.set_xlabel(f"Number of cases (each bar = all {n_cases} cases)", fontsize=9.5)
+        left += w
+ax.set_xlim(0, 100)
+ax.set_xticks(range(0, 101, 10))
+ax.set_xticklabels([f"{t}%" for t in range(0, 101, 10)], fontsize=9)
+ax.set_xlabel(f"% of cases (100% = all {n_cases} cases; one case = {100 / n_cases:.1f}%)",
+              fontsize=9.5)
 ax.set_yticks(y)
 ax.set_yticklabels([f"{m}\n{kind(m)}" for m in order], fontsize=10, color=INK)
 for t in ax.get_yticklabels():
@@ -166,9 +168,11 @@ ax.set_title("Reproducibility: how each model's 3 runs of the same case agreed",
 ax.legend(handles=[Patch(color=c, label=l) for l, c, _ in REPRO], ncol=4, frameon=False,
           loc="lower left", bbox_to_anchor=(0, 1.0), fontsize=9.2, handlelength=1.4)
 fig.text(0.17, 0.02,
-         "Dark blue = final diagnosis at the same rank in every run. Light blue = always found, at different ranks. "
-         "Amber = rerunning the same case decided whether the diagnosis appeared at all.\n"
-         "Red = reproducible but wrong. "
+         "Dark blue = final diagnosis at the same rank in every run. "
+         "Light blue = always found, at different ranks.\n"
+         "Amber = rerunning the same case decided whether the diagnosis appeared at all. "
+         "Red = reproducible but wrong.\n"
+         "Bar labels are % of the model's 30 cases. "
          "Models in the same order as the other figures (fewest missed runs first).",
          fontsize=8.8, color=INK2)
 fig.savefig("reproducibility.png", dpi=300, bbox_inches="tight")
