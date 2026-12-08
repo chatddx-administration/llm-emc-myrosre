@@ -6,6 +6,8 @@ Figur 1 (topk_accuracy.png/.pdf): andel körningar där slutdiagnosen fanns blan
          över fall (fallets tre körningar följer med som en enhet).
 Figur 2 (reproducibility.png/.pdf): hur modellens tre körningar av samma fall
          stämde överens, fördelat på de 30 fallen.
+Figur 3 (accuracy_vs_reproducibility.png/.pdf): träffsäkerhet mot
+         reproducerbarhet, en punkt per modell, med 95 % KI på båda axlarna.
 
 Kör: python make_accuracy_reproducibility.py
 """
@@ -179,8 +181,84 @@ fig.savefig("reproducibility.png", dpi=300, bbox_inches="tight")
 fig.savefig("reproducibility.pdf", bbox_inches="tight")
 plt.close(fig)
 
-print("Saved topk_accuracy.png/.pdf and reproducibility.png/.pdf")
+# --- Träffsäkerhet mot reproducerbarhet -----------------------------------
+# Reproducerbarhet = andel fall där alla tre körningarna gav exakt samma utfall
+# (samma rank, eller missad alla tre gångerna). Korrekthet mäts på x-axeln,
+# så ett konsekvent fel räknas här som reproducerbart.
+CLOUD_C, LOCAL_C = "#257de0", "#f47230"
+repro, r_lo, r_hi = {}, {}, {}
+for m in order:
+    v = model_runs(combined, m)
+    same = ((v[:, 0] == v[:, 1]) & (v[:, 1] == v[:, 2])).astype(float)
+    repro[m] = 100 * same.mean()
+    boots = 100 * same[boot_idx].mean(axis=1)
+    r_lo[m], r_hi[m] = np.percentile(boots, [2.5, 97.5])
+
+# Etikettplacering (punkter, offset) per panel, satt för hand mot överlapp.
+LABEL_OFFSETS = {
+    0: {"GPT-5-nano": (9, -3), "GPT-5.4": (-9, -12), "GPT-4.1": (9, 6),
+        "MedGemma-2-26B": (-9, 6), "MedGemma-2-E4B": (-9, 0), "GPT-OSS-20B": (-9, 0),
+        "o3-mini": (9, -8)},
+    9: {"GPT-5-nano": (-9, 0), "GPT-5.4": (9, -10), "GPT-4.1": (-9, 6),
+        "MedGemma-2-26B": (-9, 6), "MedGemma-2-E4B": (-9, 0), "GPT-OSS-20B": (9, 0),
+        "o3-mini": (9, 0)},
+}
+PANELS = [(0, "Ranked first (top-1)", (25, 85)), (9, "Included at all (top-10)", (70, 101))]
+
+fig, axes = plt.subplots(1, 2, figsize=(14, 6.6), dpi=300, sharey=True)
+fig.subplots_adjust(left=0.07, right=0.98, top=0.8, bottom=0.2, wspace=0.08)
+halo = [pe.withStroke(linewidth=3, foreground="white")]
+for ax, (ki, xlabel, xlim) in zip(axes, PANELS):
+    for m in order:
+        x, yv = curves[m][ki], repro[m]
+        col = LOCAL_C if m in LOCAL_MODELS else CLOUD_C
+        ax.plot([lo[m][ki], hi[m][ki]], [yv, yv], color=col, alpha=0.28, linewidth=1.3,
+                zorder=1, solid_capstyle="butt")
+        ax.plot([x, x], [r_lo[m], r_hi[m]], color=col, alpha=0.28, linewidth=1.3, zorder=1,
+                solid_capstyle="butt")
+        ax.plot(x, yv, "s" if m in LOCAL_MODELS else "o", color=col, markersize=10,
+                markeredgecolor="white", markeredgewidth=2, zorder=3)
+        dx, dy = LABEL_OFFSETS[ki][m]
+        ax.annotate(m, (x, yv), textcoords="offset points", xytext=(dx, dy),
+                    ha="left" if dx > 0 else "right", va="center", fontsize=9.5,
+                    fontweight="bold", color=INK, path_effects=halo, zorder=4)
+    ax.set_xlim(*xlim)
+    ax.set_ylim(15, 100)
+    ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda t, _: f"{t:.0f}%"))
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda t, _: f"{t:.0f}%"))
+    ax.tick_params(length=0, labelsize=9)
+    ax.grid(color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(AXIS)
+    ax.set_xlabel(f"Accuracy: % of 90 runs, final diagnosis {xlabel.split(' (')[0].lower()}",
+                  fontsize=9.5)
+    ax.set_title(xlabel, loc="left", fontsize=11.5, fontweight="bold", pad=8)
+    ax.text(0.98, 0.98, "more accurate →\nmore reproducible ↑", transform=ax.transAxes,
+            ha="right", va="top", fontsize=8.8, color=INK2, linespacing=1.4)
+axes[0].set_ylabel("Reproducibility: % of 30 cases with the\nsame outcome in all 3 runs",
+                   fontsize=9.5)
+fig.suptitle("Accuracy vs reproducibility, per model", x=0.07, ha="left",
+             fontsize=13, fontweight="bold")
+fig.legend(handles=[
+    plt.Line2D([], [], marker="o", linestyle="", color=CLOUD_C, markersize=9, label="Cloud API"),
+    plt.Line2D([], [], marker="s", linestyle="", color=LOCAL_C, markersize=9,
+               label="Local, open weights")],
+    ncol=2, frameon=False, loc="upper left", bbox_to_anchor=(0.065, 0.925), fontsize=9.5)
+fig.text(0.07, 0.03,
+         "Lines through each point: 95% confidence intervals, bootstrap over cases "
+         f"({N_BOOT:,} resamples; a case's 3 runs stay together). The x-axes do not start at 0.\n"
+         "Same outcome = same rank in all 3 runs, or missed in all 3; correctness is on the x-axis, "
+         "so a consistent miss counts as reproducible here.",
+         fontsize=8.8, color=INK2)
+fig.savefig("accuracy_vs_reproducibility.png", dpi=300, bbox_inches="tight")
+fig.savefig("accuracy_vs_reproducibility.pdf", bbox_inches="tight")
+plt.close(fig)
+
+print("Saved topk_accuracy, reproducibility and accuracy_vs_reproducibility (.png/.pdf)")
 for m in order:
     print(f"  {m:15} top1 {curves[m][0]:5.1f} [{lo[m][0]:5.1f}-{hi[m][0]:5.1f}]  "
           f"top3 {curves[m][2]:5.1f}  top10 {curves[m][9]:5.1f} [{lo[m][9]:5.1f}-{hi[m][9]:5.1f}]  "
-          f"repro {counts[m]}")
+          f"repro {counts[m]}  same outcome {repro[m]:.1f} [{r_lo[m]:.1f}-{r_hi[m]:.1f}]")
